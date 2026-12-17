@@ -40,21 +40,23 @@ nav button.on{color:var(--acc)}
 .cal i.part{background:var(--acc-soft);color:var(--acc);font-weight:700}
 .cal i.today{outline:2px solid var(--acc)}
 input[type=number]{font:inherit;font-size:18px;width:100%;min-height:54px;border:1.5px solid var(--line);border-radius:14px;padding:0 16px;background:#fff}
-/* 운동 중 화면 */
-#run{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;padding:24px 24px calc(24px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto}
+/* 영상 화면 */
+.vcard{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-top:16px;padding:0}
+.vcard .th{position:relative;aspect-ratio:16/9;background:#000 center/cover}
+.vcard .th::after{content:'▶';position:absolute;inset:0;margin:auto;width:64px;height:64px;border-radius:50%;background:rgba(232,87,63,.92);color:#fff;font-size:24px;display:grid;place-items:center;padding-left:4px}
+.vcard .meta{padding:14px 16px 16px}
+.vcard .meta b{display:block;font-size:16px;line-height:1.45}
+.vcard .meta span{color:var(--sub);font-size:14px}
+.link{display:block;width:100%;background:none;color:var(--sub);font-size:15px;padding:14px 0}
+.hist{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.hist:first-child{border-top:0}
+#run{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;padding:16px 16px calc(20px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto;overflow:auto}
 #run.show{display:flex}
-#run .top{display:flex;justify-content:space-between;color:var(--sub);font-size:15px}
-#run .phase{margin-top:auto;font-size:15px;font-weight:700;color:var(--acc)}
-#run .name{font-size:34px;font-weight:800;letter-spacing:-.03em;margin-top:6px}
-#run .cue{color:var(--sub);font-size:16px;line-height:1.6;margin-top:10px;min-height:52px}
-#run .clock{font-size:96px;font-weight:800;letter-spacing:-.04em;margin:24px 0 8px;font-variant-numeric:tabular-nums}
-#run .bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
-#run .bar div{height:100%;background:var(--acc);width:0;transition:width .3s linear}
-#run .next{color:var(--sub);font-size:15px;margin-top:14px}
-#run .ctl{display:flex;gap:10px;margin-top:auto}
-#run .ctl button{flex:1;min-height:58px;border-radius:14px;font-size:17px;font-weight:700;background:var(--acc-soft);color:var(--acc)}
-#run .ctl button.main{background:var(--acc);color:#fff}
-#run.rest .clock,#run.rest .name{color:var(--sub)}
+#run .top{display:flex;justify-content:space-between;align-items:center;color:var(--sub);font-size:15px;font-weight:600}
+#run .frame{aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;margin-top:12px}
+#run .frame iframe,#run .frame>div{width:100%;height:100%;border:0}
+#run h1{font-size:22px;margin-top:20px;line-height:1.4}
+#run .ctl{margin-top:auto;padding-top:20px}
 </style>
 </head>
 <body>
@@ -65,86 +67,43 @@ input[type=number]{font:inherit;font-size:18px;width:100%;min-height:54px;border
   <button data-tab="set">설정</button>
 </nav>
 <section id="run">
-  <div class="top"><span id="rStep"></span><button id="rClose" style="background:none;color:var(--sub);font-size:15px">그만하기</button></div>
-  <div class="phase" id="rPhase"></div>
-  <div class="name" id="rName"></div>
-  <div class="cue" id="rCue"></div>
-  <div class="clock" id="rClock"></div>
-  <div class="bar"><div id="rBar"></div></div>
-  <div class="next" id="rNext"></div>
-  <div class="ctl"><button id="rPrev">이전</button><button class="main" id="rPause">일시정지</button><button id="rSkip">다음</button></div>
+  <div class="top"><span id="rHead"></span><button id="rClose" style="background:none;color:var(--sub);font-size:15px;padding:8px 0 8px 12px">닫기</button></div>
+  <div id="rBody"></div>
 </section>
+<script src="https://www.youtube.com/iframe_api"></script>
 <script>
-// ── 동작 목록: t=종류(warm·legs·upper·core·cardio·cool), lv=1 누구나·2 익숙해진 뒤
-const MOVES=[
- {n:'제자리 걷기',t:'warm',lv:1,c:'팔을 크게 흔들며 가볍게 걸어요.'},
- {n:'팔 돌리기',t:'warm',lv:1,c:'어깨를 크게 원 그리듯 앞뒤로 돌려요.'},
- {n:'고관절 돌리기',t:'warm',lv:1,c:'손을 허리에 두고 골반으로 큰 원을 그려요.'},
- {n:'무릎 들어 걷기',t:'warm',lv:1,c:'무릎을 배꼽 높이까지 번갈아 올려요.'},
- {n:'스쿼트',t:'legs',lv:1,c:'발은 어깨너비, 의자에 앉듯 엉덩이를 뒤로 빼요. 무릎은 발끝 방향.'},
- {n:'와이드 스쿼트',t:'legs',lv:1,c:'발을 넓게, 발끝은 바깥으로. 허리를 세운 채 내려가요.'},
- {n:'글루트 브릿지',t:'legs',lv:1,c:'누워서 무릎을 세우고 엉덩이를 들어 1초 버텨요.'},
- {n:'카프 레이즈',t:'legs',lv:1,c:'벽을 짚고 발뒤꿈치를 천천히 올렸다 내려요.'},
- {n:'백 런지',t:'legs',lv:2,c:'한 발을 뒤로 빼며 내려가요. 번갈아 반복.'},
- {n:'사이드 런지',t:'legs',lv:2,c:'옆으로 크게 디디고 그쪽 엉덩이를 뒤로 빼요.'},
- {n:'동키킥',t:'legs',lv:1,c:'네발 자세에서 무릎을 굽힌 채 발바닥을 천장으로 밀어요. 절반씩.'},
- {n:'벽 푸시업',t:'upper',lv:1,c:'벽을 짚고 몸을 일자로, 가슴을 벽에 가까이.'},
- {n:'무릎 푸시업',t:'upper',lv:2,c:'무릎을 바닥에 대고 머리부터 무릎까지 일자로.'},
- {n:'의자 딥스',t:'upper',lv:2,c:'의자 끝을 짚고 팔꿈치를 뒤로 굽혀 내려가요.'},
- {n:'슈퍼맨',t:'upper',lv:1,c:'엎드려 팔다리를 함께 살짝 들고 2초 버텨요.'},
- {n:'데드버그',t:'core',lv:1,c:'누워서 반대쪽 팔다리를 천천히 뻗어요. 허리는 바닥에 붙여요.'},
- {n:'버드독',t:'core',lv:1,c:'네발 자세에서 반대쪽 팔다리를 뻗고 2초 버텨요.'},
- {n:'크런치',t:'core',lv:1,c:'무릎을 세우고 어깨만 살짝 들어 올려요. 목은 힘 빼고.'},
- {n:'무릎 플랭크',t:'core',lv:1,c:'무릎을 대고 팔꿈치로 버텨요. 엉덩이가 처지지 않게.'},
- {n:'플랭크',t:'core',lv:2,c:'팔꿈치와 발끝으로 버텨요. 머리부터 발까지 일자.'},
- {n:'레그 레이즈',t:'core',lv:2,c:'누워서 다리를 모아 천천히 올렸다 내려요.'},
- {n:'스텝 잭',t:'cardio',lv:1,c:'점프 없이 한 발씩 옆으로 디디며 팔을 머리 위로.'},
- {n:'제자리 빨리 걷기',t:'cardio',lv:1,c:'무릎을 들며 빠르게 걸어요. 층간소음 걱정 없어요.'},
- {n:'스쿼트 투 리치',t:'cardio',lv:1,c:'스쿼트로 내려갔다 일어나며 팔을 위로 쭉.'},
- {n:'점핑잭',t:'cardio',lv:2,c:'가볍게 뛰며 팔다리를 벌렸다 모아요.'},
- {n:'마운틴 클라이머',t:'cardio',lv:2,c:'엎드려 팔을 펴고 무릎을 가슴 쪽으로 번갈아 당겨요.'},
- {n:'고양이-소 자세',t:'cool',lv:1,c:'네발 자세에서 등을 둥글게 말았다 길게 펴요.'},
- {n:'아이 자세',t:'cool',lv:1,c:'무릎 꿇고 엉덩이를 발뒤꿈치에, 팔은 앞으로 쭉.'},
- {n:'햄스트링 스트레칭',t:'cool',lv:1,c:'앉아서 한쪽 다리를 펴고 상체를 숙여요. 절반씩.'},
- {n:'허벅지 앞 스트레칭',t:'cool',lv:1,c:'서서 한쪽 발목을 잡아 엉덩이 쪽으로. 절반씩.'},
- {n:'가슴 열기',t:'cool',lv:1,c:'뒤로 깍지 끼고 가슴을 펴며 천천히 숨 쉬어요.'},
-];
-const GOALS={lose:{label:'체중 줄이기',mix:['cardio','legs','core','cardio','upper','legs']},
-             tone:{label:'탄탄한 몸(근력)',mix:['legs','upper','core','legs','cardio','upper']},
-             posture:{label:'자세·허리 건강',mix:['core','upper','legs','core','upper','legs']}};
-const LEVELS={1:{label:'운동을 거의 안 해요',work:30,rest:20},2:{label:'가끔 해요',work:40,rest:15}};
+// ── 영상 목록: 부위 → 수준(1 초보·2 중급) → 분 → [유튜브 id, 제목, 채널, 분]
+const VIDS={"legs":{"1":{"5":[["HTthpM84ILQ","하루 한 번! 기초체력 기르는 5분 스쿼트 운동 - 초급자 루틴","빵느",6],["9WhpAVOSyl8","하루 딱6분! 다리라인 살리는 운동 [허벅지&엉덩이]","Thankyou BUBU",7],["MiRcmFDSlZw","※힙업※ 내가 너무 애정하는 5분 힙 운동 (스쿼트, 런지 ‍♀)","빵느",6]],"10":[["q6hBSSfokzY","하루10분 스쿼트로 기초 체력 기르기!","힙으뜸",12],["DWYDL-WxF1U","하체 날, 딱 10분 밖에 없다면 - 스쿼트 10가지 동작 - 하체운동 홈트 루","빅씨스 Bigsis",11]],"20":[["6R2fLpXOKQI","Lv.1.5 누구나 쌉 가능한 하체 마스터 루틴 (웜업포함)","권혁",17],["ieGVQp_eRFs","하루의 전설! 하체토닝 20분verㅣ20min slim thigh workout","제이제이살롱드핏",18],["5HWOgV9xQgM","무릎 부담 없이 살 빠지는 운동! 40대 이상 필수 하체 루틴 (관절 보호 OK","임피티IMPT",23]],"30":[["jy3qsrNF0Sw","20분 하체 홈트 루틴 + 알파ㅣ지니루틴챌린지 4일차ㅣ지니워크아웃","스티브앤지니",28]]},"2":{"5":[["M8Rmq9_998g","5분! 누워서 허벅지살 돌려깎기 [하체 마라맛]","Thankyou BUBU",6],["UMyGJAMj_DQ","허벅지 안쪽살 줄어드는 운동 [안쪽살 마라맛]","Thankyou BUBU",5],["9WhpAVOSyl8","하루 딱6분! 다리라인 살리는 운동 [허벅지&엉덩이]","Thankyou BUBU",7]],"10":[["KXYi6bI-UPE","Lv.5 13분만에 하체 마비시키는 루틴! 근육통100% 옵니다. (누구나 집에","권혁",14],["urOSaROmTIk","힙으뜸 스쿼트 100개 챌린지 I 2025 리뉴얼ver","힙으뜸",9],["DWYDL-WxF1U","하체 날, 딱 10분 밖에 없다면 - 스쿼트 10가지 동작 - 하체운동 홈트 루","빅씨스 Bigsis",11]],"20":[["pDFuLG0xrsU","요일별운동 금요일 하체집중 근력운동 15분 루틴!","힙으뜸",16],["ieGVQp_eRFs","하루의 전설! 하체토닝 20분verㅣ20min slim thigh workout","제이제이살롱드핏",18]],"30":[["jy3qsrNF0Sw","20분 하체 홈트 루틴 + 알파ㅣ지니루틴챌린지 4일차ㅣ지니워크아웃","스티브앤지니",28]]}},"upper":{"1":{"5":[["VrD5IaLDESs","완전쉬운 11자복근 만들기 [복근밥]","Thankyou BUBU",6],["7TLk7pscICk","누워서 5분 복부운동, 짧고 확실한 고효율 코어강화 루틴 | 소미핏","SomiFit",6],["mVsORhCxNL0","누워서 핸드폰 보고 있는 분 뒹굴거리면서 뱃살 빼봐요 [누워서하는 운동/5분]ㅣ","Stretch with Jessie",8]],"10":[["zcQ16cfJN9Q","9분! 초간단 누워서하는 11자 복근운동","Thankyou BUBU",9],["sqQpL1wKW6M","12 Min Standing Abs Workout No Jumping - 12분","빅씨스 Bigsis",13]],"20":[["C3TqpGgnIoI","상체 다이어트 운동 BEST [팔뚝살/겨드랑이살/가슴어깨/등살]","Thankyou BUBU",17],["kETh8T3it4k","(층간소음X, 설명O) 복근운동과 유산소를 한번에❗서서하는 복근운동 1탄","힙으뜸",19]],"30":[["siXXQID3MXQ","필라테스 개인레슨 Ep.02 - 초급 30분 - 관절에 무리없이 코어, 전신 강","빵느",28]]},"2":{"5":[["sVQqBDBZhmI","짧고 강한 논스탑 복근운동 (무릎무리X, 운동효율 갑) 소미핏","SomiFit",7],["iNdDN4GKtHk","지방연소 고강도 플랭크운동 (코어강화, 척추기립근 강화)","SomiFit",7],["eRpPqnmb0PM","매일 5분만 해서 팔뚝살빼자!! 딱 5분 투자 최대효과","강하나 스트레칭_stretching",7]],"10":[["jj6ze_eqmYI","Lv.3 완벽한 복근을 만들기 위한 8분 루틴! 따라만하세요! (누구나 집에서도","권혁",9],["QSZ0mUGO_CA","(층간소음X, 설명O) 짧고 굵게 복근만들기 2주 챌린지","힙으뜸",10],["p623pewgTc0","피트니스 선수들도 한다는 소미핏 레전드 복근운동 빠르면 일주일도 가능","SomiFit",12]],"20":[["URVOrAxBDq0","요일별운동 금요일 형님 조직으로 돌아오십쇼.. 어깨/팔 운동","힙으뜸",25],["-OpkKQuGWxw","NEW 매일 해야하는 20분 찐 코어운동 - 운동능력 향상, 허리 안정화","빵느",23],["C3TqpGgnIoI","상체 다이어트 운동 BEST [팔뚝살/겨드랑이살/가슴어깨/등살]","Thankyou BUBU",17]],"30":[["7sRTAhbpF_s","매운맛 30분 복근운동 챌린지 서서 하는 고강도 복부 & 전신 유산소 (층간소음","엄마TV",35]]}},"cardio":{"1":{"5":[["dZbPtAgofwI","줌바댄스 1000칼로리 소비 /Zumba dance","다이어트의 모든것",4],["fBFNX2AuazE","주말의 홈트｜'유산소 5분에 끝내기' 한태윤의 5분 타바타","주말의홈트",6]],"10":[["ZSlp52IDzu0","관절 부담 없이 신나게 9분 유산소 댄스! 온몸 순환 돕고 전신 체지방 관리하는","엄마TV",9],["mOLIzyDabPY","집에서 10분 전신 땀 쭉 빼는 신나는 에어로빅 댄스 유산소","엄마TV",11],["pcyrlkHXAdE","전신 다이어트 최고의 운동 [점프❌ 눕는동작❌ 반복❌ 토크❌]","Thankyou BUBU",11]],"20":[["cOrigY7UDDc","전신근력운동 “매일 10분\" 3주 후 전신에 놀라운 변화가 생깁니다 (관절부담 ","건강되찾기 프로젝트",18],["0azianP4Blw","관절 무리 없이 몸이 가벼워지는 20분 90년대 가요 댄스 유산소 신나게 전신 ","엄마TV",25],["4AU4kY4CAio","전적으로 저를 믿고 따라오시면 체중감량을 무조건 약속드리는 아갈머리 전신유산소 ","에이핏 afit",19]],"30":[["hesjApxDlj0","NO무릎부담 전신유산소 근력 다이어트 [칼소폭 올인원]","Thankyou BUBU",28],["4kZHHPH6heY","NO 층간소음 - 고민없이 하나로 끝내는 전신운동 근력 유산소 - 운동 못한 날","빅씨스 Bigsis",31],["TwAujNfKhqs","하자마자 감량 효과 보장전신 지방 칼로리 다 날려버리는 핵폭탄급 30분 걷기운동","비타민신지니 VitaminJINY",34]]},"2":{"5":[["RJqJCL2EoKg","[중급] 홈트 5분 안에 무조건 살 빠지는 타바타 [Intermediate] 5","저스트민서 JUSTMINSEO",7],["fBFNX2AuazE","주말의 홈트｜'유산소 5분에 끝내기' 한태윤의 5분 타바타","주말의홈트",6]],"10":[["XtAh_7AlsB8","요즘 너무 핫한 445만 유튜버와 신나는 10분 타바타 달려요","흥둥이",10],["fbYu5yzo4lc","땀폭발 타바타 홈트 신나고 경쾌한 10분 다이어트 운동","빅씨스 Bigsis",11],["f6Xs2GwYs-g","근육량을 늘리면서 체지방을 줄이는 가장 빠른 맨몸 전신운동 루틴 / 하루 10분","낭만호구",10]],"20":[["DCAp0b16kyo","전신 칼로리 다이어트 최고의 운동","Thankyou BUBU",24],["zruKSHfD7b4","딱 20분 하루 운동 끝장내는 전신 & 아랫배 & 타바타 올인원 루틴","힙으뜸",19]],"30":[["tE5WqR-IDiM","떡국 타파 칼로리 폭파 근력 유산소 - NO 층간소음, NO 반복 홈트","빅씨스 Bigsis",36],["VFyBl2hYKH8","쉽고 재밌고 확실히 빠진다 - 2주 땀범벅 다이어트 챌린지 - 30분 다이어트 ","빅씨스 Bigsis",32],["2W-ir1eZqkU","체지방 확실히 태워주는 논스톱 30분 유산소 운동 - 다이어트 홈트레이닝","빅씨스 Bigsis",31]]}},"stretch":{"1":{"5":[["XdFhIyu_7Vw","#스트레칭 #stretching 매일 \"5분 스트레칭 체조\" 아침,저녁으로 2번","ArunePilates",5],["zKGIAIMGK4I","봄철 굳은 몸 5분 만에 푸는 스트레칭 | 아침·출근 전 초간단 맨몸 루틴","우리들병원TV",6],["2j9SRYlolfQ","매일 가볍게 전신 5분 스트레칭 운동 | 물리치료사","서울척병원(서울 의정부)",4]],"10":[["50WCSpZtdmA","심으뜸 매일 아침 10분 스트레칭ㅣ2023 리뉴얼","힙으뜸",10],["X2s3RZR8lPI","피로와 긴장을 해소시키는 데일리 전신스트레칭! | 소미핏","SomiFit",13],["8VtkpMGw0hw","자기전 숙면을 도와주는 10분 스트레칭 ㅣ저녁, 운동 전후 스트레칭 ㅣ 심으뜸ㅣ","힙으뜸",10]],"20":[["Kk7TQGqQ3nA","하루 두 번‍♀반드시 해야하는 20분 전신순환 스트레칭 Ep.08 - 피로회복,","빵느",22],["F0VqX7LzyvQ","매일 꼭 해야하는 20분 전신순환 스트레칭 Ep.14 - 피로회복, 혈액순환, ","빵느",22],["jw1gxrzRgeU","왜, 스트레칭만 하고 싶은 그런 날 있잖아요..ㅣ25분 심으뜸 전신 스트레칭","힙으뜸",25]],"30":[["5g-3Yb8Tiv4","전신을 풀어주는 30분 데일리 요가 | 전신 스트레칭","에일린 mind yoga",32],["XHTHwsbkWY0","(요가은) 30분 전신 스트레칭 / 팔뚝, 어깨, 척추, 골반 시원하게 전신요가","요가은YoGaEun",31]]}}};
+const PART={legs:'하체',upper:'상체·복근',cardio:'전신 유산소',stretch:'스트레칭'};
+const GOALS={lose:{label:'체중 줄이기',order:['cardio','legs','upper']},
+             tone:{label:'탄탄한 몸 만들기',order:['legs','upper','cardio']},
+             posture:{label:'자세·체력 좋아지기',order:['upper','legs','stretch']}};
+const LEVELS={1:{label:'초보 · 운동을 거의 안 해요'},2:{label:'중급 · 가끔 해요'}};
 const DAYSETS={3:[1,3,5],4:[1,2,4,5],5:[1,2,3,4,5]};
-const WD='일월화수목금토';
+const WD='일월화수목금토', STEP={30:20,20:10,10:10};
 
-// ── 저장 (이 기기에만)
+// ── 저장 (이 휴대폰에만)
 const K='homefit.v1';
-const S=Object.assign({profile:null,done:{},weights:[]},JSON.parse(localStorage.getItem(K)||'{}'));
+const S=Object.assign({profile:null,done:{},weights:[],hist:[],next:0,vi:{},fb:[],easier:{}},JSON.parse(localStorage.getItem(K)||'{}'));
 const save=()=>localStorage.setItem(K,JSON.stringify(S));
 const ymd=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const $=s=>document.querySelector(s);
-const yt=n=>'https://www.youtube.com/results?search_query='+encodeURIComponent(n+' 홈트 자세');
 
-// ── 오늘 루틴 만들기: 날짜로 고정되어 같은 날엔 같은 루틴
-function weekNo(){const p=S.profile;return Math.floor((Date.now()-p.start)/(7*864e5))+1}
-function pick(list,seed,k){const a=list.slice(),o=[];let s=seed;while(o.length<k&&a.length){s=(s*9301+49297)%233280;o.push(a.splice(s%a.length,1)[0])}return o}
-function routine(date){
-  const p=S.profile, L=LEVELS[p.level], wk=weekNo();
-  const work=L.work+Math.min(wk-1,3)*5;            // 주마다 5초씩, 최대 +15초
-  const seed=Number(ymd(date).replace(/-/g,''));
-  const ok=m=>m.lv<=p.level+(wk>=3?1:0);            // 3주차부터 한 단계 위 동작도
-  const by=t=>MOVES.filter(m=>m.t===t&&ok(m));
-  const warm=pick(by('warm'),seed,2).map(m=>({...m,sec:30}));
-  const cool=pick(by('cool'),seed+7,2).map(m=>({...m,sec:30}));
-  const slots=Math.max(3,Math.floor((p.minutes*60-120)/(work+L.rest)));
-  const rounds=Math.max(1,Math.round(slots/7)), size=Math.max(3,Math.round(slots/rounds));
-  const mix=GOALS[p.goal].mix, pools={}, main=[], used=new Set();
-  for(let i=0;main.length<size&&i<size*4;i++){const t=mix[(i+seed)%mix.length];
-    pools[t]=pools[t]||pick(by(t),seed+i*13,99);
-    const m=pools[t].find(x=>!used.has(x.n));if(!m)continue;used.add(m.n);main.push({...m,sec:work})}
-  return {warm,main,cool,rest:L.rest,work,rounds};
+// ── 오늘 볼 영상 고르기: 차례대로 부위를 돌고, 멈췄던 부위는 한 단계 쉽게
+function plan(kind){
+  const p=S.profile, part=kind==='lite'||kind==='rest'?'stretch':GOALS[p.goal].order[S.next%3];
+  const easy=kind==='full'&&!!S.easier[part];
+  const lv=part==='stretch'?1:easy?1:p.level;
+  const min=kind==='mini'||kind==='lite'?5:kind==='rest'?10:easy&&p.level===1?STEP[p.minutes]:p.minutes;
+  const key=`${part}${lv}${min}`, list=VIDS[part][lv][min], v=list[(S.vi[key]||0)%list.length];
+  return {kind,part,lv,min,key,easy,id:v[0],title:v[1],ch:v[2],len:v[3],alts:list.length};
 }
+function weekNo(){return Math.floor((Date.now()-S.profile.start)/(7*864e5))+1}
 function isWorkDay(d){return DAYSETS[S.profile.days].includes(d.getDay())}
-function totalMin(r){const sum=a=>a.reduce((t,m)=>t+m.sec,0);return Math.round((sum(r.warm)+sum(r.cool)+r.rounds*(sum(r.main)+r.main.length*r.rest))/60)}
+function streak(){let n=0;const d=new Date();if(!S.done[ymd(d)])d.setDate(d.getDate()-1);
+  for(let i=0;i<400;i++,d.setDate(d.getDate()-1)){if(d<S.profile.start-864e5)break;if(!isWorkDay(d)&&!S.done[ymd(d)])continue;if(!S.done[ymd(d)])break;n++}return n}
+function weekCount(){const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));let n=0;for(let i=0;i<7;i++,d.setDate(d.getDate()+1))if(S.done[ymd(d)])n++;return n}
+function missedLast(){const d=new Date();for(let i=0;i<7;i++){d.setDate(d.getDate()-1);if(d<S.profile.start)return false;if(isWorkDay(d))return !S.done[ymd(d)]}return false}
 
 // ── 처음 설문
 function onboarding(){
@@ -157,55 +116,51 @@ function onboarding(){
     $('#app').innerHTML=`<p class="sub">${i+1} / ${q.length}</p><h1 style="margin-top:8px">${title}</h1>
       <div class="opts">${opts.map(([v,l])=>`<button class="opt" data-v="${v}">${l}</button>`).join('')}</div>`;
     $('#app').querySelectorAll('.opt').forEach(b=>b.onclick=()=>{const v=b.dataset.v;a[k]=isNaN(v)?v:+v;
-      if(++i<q.length)draw();else{S.profile={...a,start:Date.now()};save();go('today')}})};
+      if(++i<q.length)draw();else{S.profile={...(S.profile||{}),...a,start:S.profile?S.profile.start:Date.now()};save();go('today')}})};
   draw();
 }
 
 // ── 화면
 let tab='today';
 function go(t){tab=t;$('#nav').hidden=false;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));({today,log,set})[t]();scrollTo(0,0)}
-function list(ms){return ms.map(m=>`<div class="move"><b>${m.n}</b><span>${m.sec}초</span><a href="${yt(m.n)}" target="_blank" rel="noopener">자세 영상</a></div>`).join('')}
-// 연속 기록: 운동하는 날만 따지고 쉬는 날은 건너뜀. 오늘은 아직 안 했어도 안 끊김
-function streak(){let n=0;const d=new Date();if(!S.done[ymd(d)])d.setDate(d.getDate()-1);
-  for(let i=0;i<400;i++,d.setDate(d.getDate()-1)){if(d<S.profile.start-864e5)break;if(!isWorkDay(d)&&!S.done[ymd(d)])continue;if(!S.done[ymd(d)])break;n++}return n}
-function weekCount(){const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));let n=0;for(let i=0;i<7;i++,d.setDate(d.getDate()+1))if(S.done[ymd(d)])n++;return n}
-function missedLast(){const d=new Date();for(let i=0;i<7;i++){d.setDate(d.getDate()-1);if(d<S.profile.start)return false;if(isWorkDay(d))return !S.done[ymd(d)]}return false}
-function mini(r){return {warm:r.warm.slice(0,1),main:r.main.slice(0,4),cool:r.cool.slice(0,1),rest:r.rest,rounds:1}}
-function stretch(d,sec){return {warm:[],main:[],rounds:0,rest:0,cool:pick(MOVES.filter(m=>m.t==='cool'),+ymd(d).replace(/-/g,''),4).map(m=>({...m,sec}))}}
+function vcard(x,id){return `<button class="vcard" id="${id}"><div class="th" style="background-image:url(https://i.ytimg.com/vi/${x.id}/mqdefault.jpg)"></div>
+  <div class="meta"><span class="tag">${PART[x.part]} · ${x.len}분${x.part==='stretch'?'':` · ${x.lv===1?'초보':'중급'}`}</span><b>${x.title}</b><span>${x.ch}</span></div></button>`}
 function today(){
   const d=new Date(), p=S.profile, done=S.done[ymd(d)], st=streak(), wc=weekCount();
   const head=`<p class="sub">${d.getMonth()+1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일 · ${weekNo()}주차</p>`;
   const score=`<div class="card" style="display:flex;text-align:center">
       <div style="flex:1"><div class="big">${st}</div><div class="sub">번 연속</div></div>
       <div style="flex:1;border-left:1px solid var(--line)"><div class="big">${wc}<span style="font-size:22px;color:var(--sub)">/${p.days}</span></div><div class="sub">이번 주</div></div></div>`;
-  if(!isWorkDay(d)){
-    const r=stretch(d,45);
+  const f=plan('full'), m=plan('mini');
+  if(!isWorkDay(d)&&!done){
+    const r=plan('rest');
     $('#app').innerHTML=`${installBtn()}${head}<h1 style="margin-top:6px">오늘은 쉬는 날</h1>${score}
-      <p class="sub" style="margin-top:16px">몸이 굳었으면 3분 스트레칭만 해도 좋아요.</p>
-      <button class="btn ghost" id="go">스트레칭 3분</button><div class="card">${list(r.cool)}</div>`;
-    $('#go').onclick=()=>start(r,false);return;
+      <p class="sub" style="margin-top:16px">몸이 굳었으면 스트레칭만 해도 좋아요.</p>${vcard(r,'goRest')}
+      <button class="link" id="go">그래도 운동할래요 → ${PART[f.part]} ${f.min}분</button>`;
+    $('#goRest').onclick=()=>play(r);$('#go').onclick=()=>play(f);return;
   }
-  const r=routine(d), m=mini(r), miss=missedLast()&&!done;
-  const title=done==='full'?'오늘 운동 끝!':done?'오늘 기록 이어 갔어요!':miss?'지난번에 빠졌어요.<br>오늘은 5분만이라도':st>=3?`${st}번 연속이에요.<br>오늘도 이어 가요`:'오늘의 운동';
+  const miss=missedLast()&&!done;
+  const title=done==='full'?'오늘 운동 끝!':done?'오늘 기록 이어 갔어요!':miss?'지난번에 빠졌어요.<br>오늘은 5분만이라도':st>=3?`${st}번 연속이에요.<br>오늘도 이어 가요`:`오늘은 ${PART[f.part]}`;
+  const easyNote=f.easy?`<p class="sub" style="margin-top:12px">지난번 ${PART[f.part]}에서 멈췄으니 이번엔 조금 쉽게 골랐어요.</p>`:'';
   $('#app').innerHTML=`${installBtn()}${head}<h1 style="margin-top:6px;line-height:1.35">${title}</h1>${score}
-    ${done?'':`<button class="btn" id="goMini">딱 5분만 하기</button>`}
-    <button class="btn ${done?'ghost':'ghost'}" id="go">${done==='full'?'한 번 더 하기':done?`힘 남으면 전체 하기 · 약 ${totalMin(r)}분`:`전체 하기 · 약 ${totalMin(r)}분`}</button>
-    ${done?'':`<button id="goLite" style="display:block;width:100%;background:none;color:var(--sub);font-size:15px;padding:16px 0">너무 피곤해요 → 스트레칭 3분만</button>`}
-    <p class="sub" style="margin-top:20px">${GOALS[p.goal].label} · 동작 ${r.work}초, 쉬기 ${r.rest}초</p>
-    <h2>준비 운동</h2><div class="card">${list(r.warm)}</div>
-    <h2>본 운동${r.rounds>1?` · ${r.rounds}바퀴 반복`:''}</h2><div class="card">${list(r.main)}</div>
-    <h2>마무리 스트레칭</h2><div class="card">${list(r.cool)}</div>`;
-  $('#go').onclick=()=>start(r,'full');
-  if(!done){$('#goMini').onclick=()=>start(m,'mini');$('#goLite').onclick=()=>start(stretch(d,45),'lite')}
+    ${done?`<p class="sub" style="margin-top:20px">힘이 남으면 다음 차례도 할 수 있어요.</p>`:''}
+    ${miss?vcard(m,'goMini'):vcard(f,'go')}${easyNote}
+    ${f.alts>1&&!miss?`<button class="link" id="alt" style="padding-bottom:0">이 영상 말고 다른 영상</button>`:''}
+    ${done?'':miss?`<button class="btn ghost" id="go">${PART[f.part]} ${f.min}분 전부 하기</button>`:`<button class="btn ghost" id="goMini">딱 5분만 하기</button>`}
+    ${done?'':`<button class="link" id="goLite">너무 피곤해요 → 스트레칭 5분만</button>`}`;
+  $('#go').onclick=()=>play(f);
+  if($('#alt'))$('#alt').onclick=()=>{S.vi[f.key]=(S.vi[f.key]||0)+1;save();today()};
+  if(!done){$('#goMini').onclick=()=>play(m);$('#goLite').onclick=()=>play(plan('lite'))}
 }
 function log(){
   const d=new Date(), y=d.getFullYear(), m=d.getMonth(), first=new Date(y,m,1).getDay(), last=new Date(y,m+1,0).getDate();
   let cells=[...WD].map(w=>`<span>${w}</span>`).join('')+'<span></span>'.repeat(first);
   let cnt=0;for(let i=1;i<=last;i++){const k=ymd(new Date(y,m,i));if(S.done[k])cnt++;
-    cells+=`<i class="${S.done[k]==='mini'||S.done[k]==='lite'?'part':S.done[k]?'done':''} ${i===d.getDate()?'today':''}">${i}</i>`}
-  const w=S.weights.slice(-30);
+    cells+=`<i class="${S.done[k]==='full'?'done':S.done[k]?'part':''} ${i===d.getDate()?'today':''}">${i}</i>`}
+  const w=S.weights.slice(-30), h=S.hist.slice(-10).reverse();
   $('#app').innerHTML=`<h1>기록</h1>
-    <h2>${m+1}월 · ${cnt}번 운동했어요</h2><p class="sub" style="margin:-6px 0 0;font-size:13px">진한 색은 전체, 연한 색은 5분·스트레칭</p><div class="card"><div class="cal">${cells}</div></div>
+    <h2>${m+1}월 · ${cnt}번 운동했어요</h2><p class="sub" style="margin:-6px 0 0;font-size:13px">진한 색은 끝까지, 연한 색은 5분·스트레칭·중간에 멈춘 날</p><div class="card"><div class="cal">${cells}</div></div>
+    <h2>최근에 한 것</h2><div class="card">${h.length?h.map(x=>`<div class="hist"><span>${x.d.slice(5).replace('-','/')} ${PART[x.p]}</span><span class="sub">${x.st==='done'?`${x.min}분 끝까지`:`${x.min}분 하고 멈춤`}</span></div>`).join(''):'<p class="sub">아직 기록이 없어요.</p>'}</div>
     <h2>몸무게</h2><div class="card">${w.length?chart(w):'<p class="sub">아직 기록이 없어요.</p>'}
       <div style="display:flex;gap:10px;margin-top:14px"><input type="number" id="kg" step="0.1" inputmode="decimal" placeholder="오늘 몸무게 (kg)">
       <button class="btn" id="kgSave" style="width:96px;margin:0">저장</button></div></div>`;
@@ -223,49 +178,61 @@ function chart(w){
 function set(){
   const p=S.profile;
   $('#app').innerHTML=`<h1>설정</h1><div class="card">
-    <p class="sub">목표</p><p style="font-weight:700;margin:4px 0 12px">${GOALS[p.goal].label}</p>
-    <p class="sub">수준 · 시간 · 요일</p><p style="font-weight:700;margin-top:4px">${LEVELS[p.level].label} · ${p.minutes}분 · 주 ${p.days}일</p></div>
+    <p class="sub">목표 · 도는 순서</p><p style="font-weight:700;margin:4px 0 12px">${GOALS[p.goal].label} · ${GOALS[p.goal].order.map(x=>PART[x]).join(' → ')}</p>
+    <p class="sub">영상 수준 · 시간 · 요일</p><p style="font-weight:700;margin-top:4px">${p.level===1?'초보':'중급'} · ${p.minutes}분 · 주 ${p.days}일</p></div>
+    <p class="sub" style="margin-top:12px;font-size:14px">영상이 끝나고 "쉬웠어요"를 두 번 연달아 누르면 중급으로, "힘들었어요"를 두 번 누르면 한 단계 쉽게 바뀌어요.</p>
     <button class="btn ghost" id="redo">설문 다시 하기</button>
     <p class="sub" style="margin-top:20px;font-size:13px">기록은 이 휴대폰에만 저장돼요. 다시 설문해도 운동 기록과 몸무게는 그대로예요.</p>`;
   $('#redo').onclick=()=>{$('#nav').hidden=true;onboarding()};
 }
 
-// ── 운동 중 화면
+// ── 영상 재생 화면
 let R=null;
-function say(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ko-KR';u.rate=1.05;speechSynthesis.speak(u)}catch(e){}}
-let ac;function beep(f=880,ms=120){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);g.gain.value=.15;o.start();o.stop(ac.currentTime+ms/1000)}catch(e){}}
-function start(r,counts){
-  const steps=[];const add=(arr,ph,rest)=>arr.forEach((m,i)=>{steps.push({...m,ph});if(rest&&i<arr.length-1)steps.push({n:'쉬기',c:'숨 고르세요.',sec:rest,ph:'쉬는 시간',rest:true})});
-  add(r.warm,'준비 운동');
-  for(let k=1;k<=(r.rounds||1);k++){add(r.main,r.rounds>1?`본 운동 ${k}/${r.rounds}바퀴`:'본 운동',r.rest);if(k<r.rounds)steps.push({n:'쉬기',c:'다음 바퀴 전에 물 한 모금.',sec:30,ph:'쉬는 시간',rest:true})}
-  add(r.cool,'마무리 스트레칭');
-  R={steps,i:0,left:steps[0].sec,paused:false,counts};
+function play(x){
+  R={...x,player:null};
+  $('#rHead').textContent=`${PART[x.part]} · ${x.len}분`;
+  $('#rBody').innerHTML=`<div class="frame"><div id="yt"></div></div><h1>${x.title}</h1><p class="sub">${x.ch} · 영상 속 강사를 그대로 따라 하세요</p>
+    <div class="ctl"><button class="btn" id="rDone">다 했어요</button><button class="btn ghost" id="rStop">여기서 그만할래요</button></div>`;
   $('#run').classList.add('show');document.body.style.overflow='hidden';
+  const mk=()=>{R.player=new YT.Player('yt',{videoId:x.id,playerVars:{playsinline:1,rel:0,autoplay:1},
+    events:{onStateChange:e=>{if(e.data===0)ask()}}})};
+  window.YT&&YT.Player?mk():(window.onYouTubeIframeAPIReady=mk);
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>R.lock=l)}catch(e){}
-  show();R.timer=setInterval(tick,1000);
+  $('#rDone').onclick=ask;$('#rStop').onclick=stop;
 }
-function show(){const s=R.steps[R.i],nx=R.steps.slice(R.i+1).find(x=>!x.rest);
-  $('#run').classList.toggle('rest',!!s.rest);
-  $('#rStep').textContent=`${R.steps.slice(0,R.i+1).filter(x=>!x.rest).length} / ${R.steps.filter(x=>!x.rest).length}`;
-  $('#rPhase').textContent=s.ph;$('#rName').textContent=s.n;$('#rCue').textContent=s.c;
-  $('#rNext').textContent=nx?`다음: ${nx.n}`:'마지막 동작이에요';
-  $('#rClock').textContent=R.left;$('#rBar').style.width=(100*(1-R.left/s.sec))+'%';
-  $('#rPause').textContent=R.paused?'계속':'일시정지';
-  if(R.left===s.sec)say(s.rest?`쉬세요. 다음은 ${nx?nx.n:''}`:s.n);
+function watched(){try{return Math.max(1,Math.round(R.player.getCurrentTime()/60))}catch(e){return 1}}
+function pause(){try{R.player.pauseVideo()}catch(e){}}
+function ask(){pause();if(R.kind!=='full'){record('done');return}
+  $('#rBody').innerHTML=`<h1 style="margin-top:40px">수고했어요!<br>오늘 영상 어땠어요?</h1>
+    <div class="opts"><button class="opt" data-f="easy">쉬웠어요</button><button class="opt" data-f="ok">적당해요</button><button class="opt" data-f="hard">힘들었어요</button></div>`;
+  $('#rBody').querySelectorAll('.opt').forEach(b=>b.onclick=()=>record('done',b.dataset.f))}
+function stop(){pause();record('stop','hard')}
+function record(st,fb){
+  const k=ymd(new Date()), p=S.profile, min=st==='done'?R.len:watched(), counts=R.kind!=='rest';
+  let msg=st==='done'?(R.kind==='full'?'오늘 운동 끝!':'잘했어요. 오늘도 기록 이어 갔어요.'):`${min}분 했어요. 이것도 기록에 남겼어요.`;
+  if(counts){
+    const v=R.kind==='full'?(st==='done'?'full':'part'):R.kind;
+    if(S.done[k]!=='full')S.done[k]=v;
+    S.hist.push({d:k,p:R.part,id:R.id,min,st});
+    if(R.part!=='stretch'||R.kind==='full')S.next++;
+  }
+  S.vi[R.key]=(S.vi[R.key]||0)+1;
+  if(R.easy)delete S.easier[R.part];
+  if(R.kind==='full'&&R.part!=='stretch'){
+    if(st==='stop'){S.easier[R.part]=true;msg+=`<br>다음 ${PART[R.part]} 차례엔 조금 쉬운 영상으로 할게요.`}
+    if(fb){S.fb=S.fb.concat(fb).slice(-2);const two=f=>S.fb.length===2&&S.fb.every(x=>x===f);
+      if(two('easy')&&p.level===1){p.level=2;S.fb=[];msg+='<br>두 번 연속 쉬웠죠? 다음부터 중급 영상으로 바꿀게요.'}
+      else if(two('hard')&&p.level===2){p.level=1;S.fb=[];msg+='<br>요즘 힘들었죠? 다음부터 초보 영상으로 돌아갈게요.'}
+      else if(two('hard')&&p.minutes>10){p.minutes=STEP[p.minutes];S.fb=[];msg+=`<br>요즘 힘들었죠? 다음부터 ${p.minutes}분짜리로 줄일게요.`}}
+  }
+  save();
+  $('#rBody').innerHTML=`<h1 style="margin-top:40px">${msg}</h1><div class="ctl"><button class="btn" id="rOk">확인</button></div>`;
+  $('#rOk').onclick=close;
 }
-function tick(){if(R.paused)return;R.left--;
-  if(R.left<=3&&R.left>0)beep(660);
-  if(R.left<=0){beep(990,250);return move(1)}show()}
-function move(d){const j=R.i+d;if(j<0)return;if(j>=R.steps.length)return finish(true);R.i=j;R.left=R.steps[j].sec;show()}
-function finish(done){clearInterval(R.timer);try{R.lock&&R.lock.release()}catch(e){}
-  if(done&&R.counts){const k=ymd(new Date());if(S.done[k]!=='full')S.done[k]=R.counts;save();say(R.counts==='full'?'오늘 운동 끝! 수고했어요.':'잘했어요. 오늘도 기록 이어 갔어요.')}
+function close(){try{R.player&&R.player.destroy()}catch(e){}try{R.lock&&R.lock.release()}catch(e){}
   $('#run').classList.remove('show');document.body.style.overflow='';R=null;go(tab)}
-$('#rPause').onclick=()=>{R.paused=!R.paused;show()};
-$('#rSkip').onclick=()=>move(1);
-$('#rPrev').onclick=()=>move(-1);
-$('#rClose').onclick=()=>finish(false);
+$('#rClose').onclick=close;
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
-
 // 설치 버튼: 크롬이 설치 가능하다고 알려 주면 맨 위에 띄움
 let installEv=null;
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
