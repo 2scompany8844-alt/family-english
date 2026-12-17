@@ -180,14 +180,14 @@ function today(){
       <div style="flex:1;border-left:1px solid var(--line)"><div class="big">${wc}<span style="font-size:22px;color:var(--sub)">/${p.days}</span></div><div class="sub">이번 주</div></div></div>`;
   if(!isWorkDay(d)){
     const r=stretch(d,45);
-    $('#app').innerHTML=`${head}<h1 style="margin-top:6px">오늘은 쉬는 날</h1>${score}
+    $('#app').innerHTML=`${installBtn()}${head}<h1 style="margin-top:6px">오늘은 쉬는 날</h1>${score}
       <p class="sub" style="margin-top:16px">몸이 굳었으면 3분 스트레칭만 해도 좋아요.</p>
       <button class="btn ghost" id="go">스트레칭 3분</button><div class="card">${list(r.cool)}</div>`;
     $('#go').onclick=()=>start(r,false);return;
   }
   const r=routine(d), m=mini(r), miss=missedLast()&&!done;
   const title=done==='full'?'오늘 운동 끝!':done?'오늘 기록 이어 갔어요!':miss?'지난번에 빠졌어요.<br>오늘은 5분만이라도':st>=3?`${st}번 연속이에요.<br>오늘도 이어 가요`:'오늘의 운동';
-  $('#app').innerHTML=`${head}<h1 style="margin-top:6px;line-height:1.35">${title}</h1>${score}
+  $('#app').innerHTML=`${installBtn()}${head}<h1 style="margin-top:6px;line-height:1.35">${title}</h1>${score}
     ${done?'':`<button class="btn" id="goMini">딱 5분만 하기</button>`}
     <button class="btn ${done?'ghost':'ghost'}" id="go">${done==='full'?'한 번 더 하기':done?`힘 남으면 전체 하기 · 약 ${totalMin(r)}분`:`전체 하기 · 약 ${totalMin(r)}분`}</button>
     ${done?'':`<button id="goLite" style="display:block;width:100%;background:none;color:var(--sub);font-size:15px;padding:16px 0">너무 피곤해요 → 스트레칭 3분만</button>`}
@@ -266,6 +266,13 @@ $('#rPrev').onclick=()=>move(-1);
 $('#rClose').onclick=()=>finish(false);
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.tab));
 
+// 설치 버튼: 크롬이 설치 가능하다고 알려 주면 맨 위에 띄움
+let installEv=null;
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEv=e;if(tab==='today'&&S.profile)go('today')});
+addEventListener('appinstalled',()=>{installEv=null;if(S.profile)go(tab)});
+function installBtn(){return installEv?`<button class="btn" id="inst" style="margin:0 0 16px">홈 화면에 앱 설치하기</button>`:''}
+document.addEventListener('click',e=>{if(e.target.id==='inst'&&installEv){installEv.prompt();installEv.userChoice.then(()=>{installEv=null;go(tab)})}});
 S.profile?go('today'):onboarding();
 </script>
 </body>
