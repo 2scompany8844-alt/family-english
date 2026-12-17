@@ -37,6 +37,7 @@ nav button.on{color:var(--acc)}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:13px;color:var(--sub)}
 .cal i{font-style:normal;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;font-size:14px;color:var(--ink)}
 .cal i.done{background:var(--acc);color:#fff;font-weight:700}
+.cal i.part{background:var(--acc-soft);color:var(--acc);font-weight:700}
 .cal i.today{outline:2px solid var(--acc)}
 input[type=number]{font:inherit;font-size:18px;width:100%;min-height:54px;border:1.5px solid var(--line);border-radius:14px;padding:0 16px;background:#fff}
 /* 운동 중 화면 */
@@ -164,32 +165,47 @@ function onboarding(){
 let tab='today';
 function go(t){tab=t;$('#nav').hidden=false;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));({today,log,set})[t]();scrollTo(0,0)}
 function list(ms){return ms.map(m=>`<div class="move"><b>${m.n}</b><span>${m.sec}초</span><a href="${yt(m.n)}" target="_blank" rel="noopener">자세 영상</a></div>`).join('')}
+// 연속 기록: 운동하는 날만 따지고 쉬는 날은 건너뜀. 오늘은 아직 안 했어도 안 끊김
+function streak(){let n=0;const d=new Date();if(!S.done[ymd(d)])d.setDate(d.getDate()-1);
+  for(let i=0;i<400;i++,d.setDate(d.getDate()-1)){if(d<S.profile.start-864e5)break;if(!isWorkDay(d)&&!S.done[ymd(d)])continue;if(!S.done[ymd(d)])break;n++}return n}
+function weekCount(){const d=new Date();d.setDate(d.getDate()-((d.getDay()+6)%7));let n=0;for(let i=0;i<7;i++,d.setDate(d.getDate()+1))if(S.done[ymd(d)])n++;return n}
+function missedLast(){const d=new Date();for(let i=0;i<7;i++){d.setDate(d.getDate()-1);if(d<S.profile.start)return false;if(isWorkDay(d))return !S.done[ymd(d)]}return false}
+function mini(r){return {warm:r.warm.slice(0,1),main:r.main.slice(0,4),cool:r.cool.slice(0,1),rest:r.rest,rounds:1}}
+function stretch(d,sec){return {warm:[],main:[],rounds:0,rest:0,cool:pick(MOVES.filter(m=>m.t==='cool'),+ymd(d).replace(/-/g,''),4).map(m=>({...m,sec}))}}
 function today(){
-  const d=new Date(), p=S.profile, done=S.done[ymd(d)];
+  const d=new Date(), p=S.profile, done=S.done[ymd(d)], st=streak(), wc=weekCount();
   const head=`<p class="sub">${d.getMonth()+1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일 · ${weekNo()}주차</p>`;
+  const score=`<div class="card" style="display:flex;text-align:center">
+      <div style="flex:1"><div class="big">${st}</div><div class="sub">번 연속</div></div>
+      <div style="flex:1;border-left:1px solid var(--line)"><div class="big">${wc}<span style="font-size:22px;color:var(--sub)">/${p.days}</span></div><div class="sub">이번 주</div></div></div>`;
   if(!isWorkDay(d)){
-    const r={warm:[],main:[],rounds:0,cool:pick(MOVES.filter(m=>m.t==='cool'),+ymd(d).replace(/-/g,''),4).map(m=>({...m,sec:45})),rest:0};
-    $('#app').innerHTML=`${head}<h1 style="margin-top:6px">오늘은 쉬는 날</h1><p class="sub" style="margin-top:8px">몸이 굳었으면 3분 스트레칭만 해도 좋아요.</p>
-      <div class="card">${list(r.cool)}</div><button class="btn ghost" id="go">스트레칭 3분</button>`;
+    const r=stretch(d,45);
+    $('#app').innerHTML=`${head}<h1 style="margin-top:6px">오늘은 쉬는 날</h1>${score}
+      <p class="sub" style="margin-top:16px">몸이 굳었으면 3분 스트레칭만 해도 좋아요.</p>
+      <button class="btn ghost" id="go">스트레칭 3분</button><div class="card">${list(r.cool)}</div>`;
     $('#go').onclick=()=>start(r,false);return;
   }
-  const r=routine(d);
-  $('#app').innerHTML=`${head}<h1 style="margin-top:6px">${done?'오늘 운동 끝!':'오늘의 운동'}</h1>
-    <p class="sub" style="margin-top:8px">${GOALS[p.goal].label} · 약 ${totalMin(r)}분 · 동작 ${r.work}초, 쉬기 ${r.rest}초</p>
+  const r=routine(d), m=mini(r), miss=missedLast()&&!done;
+  const title=done==='full'?'오늘 운동 끝!':done?'오늘 기록 이어 갔어요!':miss?'지난번에 빠졌어요.<br>오늘은 5분만이라도':st>=3?`${st}번 연속이에요.<br>오늘도 이어 가요`:'오늘의 운동';
+  $('#app').innerHTML=`${head}<h1 style="margin-top:6px;line-height:1.35">${title}</h1>${score}
+    ${done?'':`<button class="btn" id="goMini">딱 5분만 하기</button>`}
+    <button class="btn ${done?'ghost':'ghost'}" id="go">${done==='full'?'한 번 더 하기':done?`힘 남으면 전체 하기 · 약 ${totalMin(r)}분`:`전체 하기 · 약 ${totalMin(r)}분`}</button>
+    ${done?'':`<button id="goLite" style="display:block;width:100%;background:none;color:var(--sub);font-size:15px;padding:16px 0">너무 피곤해요 → 스트레칭 3분만</button>`}
+    <p class="sub" style="margin-top:20px">${GOALS[p.goal].label} · 동작 ${r.work}초, 쉬기 ${r.rest}초</p>
     <h2>준비 운동</h2><div class="card">${list(r.warm)}</div>
     <h2>본 운동${r.rounds>1?` · ${r.rounds}바퀴 반복`:''}</h2><div class="card">${list(r.main)}</div>
-    <h2>마무리 스트레칭</h2><div class="card">${list(r.cool)}</div>
-    <button class="btn${done?' ghost':''}" id="go">${done?'한 번 더 하기':'시작하기'}</button>`;
-  $('#go').onclick=()=>start(r,true);
+    <h2>마무리 스트레칭</h2><div class="card">${list(r.cool)}</div>`;
+  $('#go').onclick=()=>start(r,'full');
+  if(!done){$('#goMini').onclick=()=>start(m,'mini');$('#goLite').onclick=()=>start(stretch(d,45),'lite')}
 }
 function log(){
   const d=new Date(), y=d.getFullYear(), m=d.getMonth(), first=new Date(y,m,1).getDay(), last=new Date(y,m+1,0).getDate();
   let cells=[...WD].map(w=>`<span>${w}</span>`).join('')+'<span></span>'.repeat(first);
   let cnt=0;for(let i=1;i<=last;i++){const k=ymd(new Date(y,m,i));if(S.done[k])cnt++;
-    cells+=`<i class="${S.done[k]?'done':''} ${i===d.getDate()?'today':''}">${i}</i>`}
+    cells+=`<i class="${S.done[k]==='mini'||S.done[k]==='lite'?'part':S.done[k]?'done':''} ${i===d.getDate()?'today':''}">${i}</i>`}
   const w=S.weights.slice(-30);
   $('#app').innerHTML=`<h1>기록</h1>
-    <h2>${m+1}월 · ${cnt}번 운동했어요</h2><div class="card"><div class="cal">${cells}</div></div>
+    <h2>${m+1}월 · ${cnt}번 운동했어요</h2><p class="sub" style="margin:-6px 0 0;font-size:13px">진한 색은 전체, 연한 색은 5분·스트레칭</p><div class="card"><div class="cal">${cells}</div></div>
     <h2>몸무게</h2><div class="card">${w.length?chart(w):'<p class="sub">아직 기록이 없어요.</p>'}
       <div style="display:flex;gap:10px;margin-top:14px"><input type="number" id="kg" step="0.1" inputmode="decimal" placeholder="오늘 몸무게 (kg)">
       <button class="btn" id="kgSave" style="width:96px;margin:0">저장</button></div></div>`;
@@ -242,7 +258,7 @@ function tick(){if(R.paused)return;R.left--;
   if(R.left<=0){beep(990,250);return move(1)}show()}
 function move(d){const j=R.i+d;if(j<0)return;if(j>=R.steps.length)return finish(true);R.i=j;R.left=R.steps[j].sec;show()}
 function finish(done){clearInterval(R.timer);try{R.lock&&R.lock.release()}catch(e){}
-  if(done&&R.counts){S.done[ymd(new Date())]=1;save();say('오늘 운동 끝! 수고했어요.')}
+  if(done&&R.counts){const k=ymd(new Date());if(S.done[k]!=='full')S.done[k]=R.counts;save();say(R.counts==='full'?'오늘 운동 끝! 수고했어요.':'잘했어요. 오늘도 기록 이어 갔어요.')}
   $('#run').classList.remove('show');document.body.style.overflow='';R=null;go(tab)}
 $('#rPause').onclick=()=>{R.paused=!R.paused;show()};
 $('#rSkip').onclick=()=>move(1);
